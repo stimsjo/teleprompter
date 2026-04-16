@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teleprompter - Townhall Speech</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #1a1a1a;
+      color: #ffffff;
+      font-family: Georgia, serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .controls {
+      background: #0d0d0d;
+      padding: 15px;
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      border-bottom: 1px solid #333;
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+
+    .controls button {
+      background: #e53935;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .controls button:hover {
+      background: #ff8555;
+    }
+
+    .controls button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+.font-control {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.font-control button {
+  padding: 8px 12px;
+  font-size: 14px;
+  background: #444;
+}
+    .speed-control {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .speed-control label {
+      font-size: 13px;
+      color: #aaa;
+    }
+
+    .speed-preset {
+      display: flex;
+      gap: 5px;
+    }
+
+    .speed-preset button {
+      padding: 8px 12px;
+      font-size: 12px;
+      background: #444;
+    }
+
+    .speed-preset button.active {
+      background: #e53935;
+    }
+
+    .prompt-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      padding: 0 5vw;
+    }
+
+    .reading-line {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 70px;
+      transform: translateY(-50%);
+      border-top: 2px solid rgba(229, 57, 53, 0.7);
+  border-bottom: 2px solid rgba(229, 57, 53, 0.7);
+background: rgba(229, 57, 53, 0.04);
+      pointer-events: none;
+      z-index: 2;
+      background: rgba(255, 107, 53, 0.05);
+    }
+
+    .prompt-track {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 100%;
+      max-width: 1100px;
+      transform: translateX(-50%);
+      will-change: transform;
+    }
+
+    .prompt-text {
+      font-size: 48px;
+      line-height: 1.8;
+      text-align: center;
+      white-space: pre-wrap;
+      padding-top: 50vh;
+      padding-bottom: 50vh;
+    }
+
+    .progress-bar-wrap {
+      height: 6px;
+      background: #333;
+    }
+
+    .progress-bar {
+      height: 6px;
+      width: 0%;
+      background: #e53935;
+      transition: width 0.1s linear;
+    }
+
+    .info {
+      background: #0d0d0d;
+      padding: 10px 15px;
+      border-top: 1px solid #333;
+      font-size: 12px;
+      color: #999;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .fullscreen-btn {
+      padding: 8px 15px;
+      font-size: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .prompt-text {
+        font-size: 34px;
+      }
+
+      .reading-line {
+        height: 56px;
+      }
+    }
+
+textarea {
+  width: 100%;
+  margin-top: 10px;
+  background: #111;
+  color: #fff;
+  border: 1px solid #333;
+  padding: 10px;
+  font-size: 14px;
+}
+
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <button id="startBtn">START</button>
+    <button id="pauseBtn">PAUSE</button>
+    <button id="resetBtn">RESET</button>
+
+    <div class="speed-control">
+      <label>Speed:</label>
+      <div class="speed-preset">
+        <button class="speed-btn active" data-speed="35">Slow</button>
+        <button class="speed-btn" data-speed="40">Normal</button>
+        <button class="speed-btn" data-speed="45">Fast</button>
+      </div>
+
+<div class="font-control">
+  <label>Text size:</label>
+  <button id="fontMinus">A-</button>
+  <button id="fontPlus">A+</button>
+</div>
+
+    </div>
+
+    <button class="fullscreen-btn" id="fullscreenBtn">FULLSCREEN</button>
+    <textarea id="textInput" placeholder="Klistra in ditt tal här..."></textarea>
+    <button id="loadTextBtn">LOAD TEXT</button>
+
+  </div>
+
+  <div class="prompt-container" id="promptContainer">
+    <div class="reading-line"></div>
+    <div class="prompt-track" id="promptTrack">
+      <div class="prompt-text" id="promptText"></div>
+    </div>
+  </div>
+
+  <div class="progress-bar-wrap">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <div class="info">
+    <span id="wordCount">Progress: 0%</span>
+    <span id="timeElapsed">Time: 0:00</span>
+  </div>
+
+  <script>
+    const speech = `Your speech...`;
+
+    const promptText = document.getElementById("promptText");
+    const promptTrack = document.getElementById("promptTrack");
+    const promptContainer = document.getElementById("promptContainer");
+    const startBtn = document.getElementById("startBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const progressBar = document.getElementById("progressBar");
+    const wordCount = document.getElementById("wordCount");
+    const timeElapsed = document.getElementById("timeElapsed");
+
+    promptText.textContent = speech;
+
+    let isPlaying = false;
+    let speed = 35; // pixels per minute-ish baseline, adjusted below
+    let animationFrame = null;
+    let lastTimestamp = null;
+    let currentOffset = 0;
+    let maxScroll = 0;
+    let startTimestamp = null;
+    let pausedElapsed = 0;
+
+const saved = localStorage.getItem("speech");
+
+if (saved) {
+  promptText.textContent = saved;
+}
+
+    function calculateMaxScroll() {
+      const containerHeight = promptContainer.clientHeight;
+      const contentHeight = promptTrack.scrollHeight;
+
+      maxScroll = Math.max(0, contentHeight - containerHeight);
+    }
+
+    function updateDisplay() {
+      const progress = maxScroll > 0 ? Math.min((currentOffset / maxScroll) * 100, 100) : 0;
+      progressBar.style.width = `${progress}%`;
+      wordCount.textContent = `Progress: ${Math.round(progress)}%`;
+
+      const elapsedMs = isPlaying && startTimestamp
+        ? pausedElapsed + (performance.now() - startTimestamp)
+        : pausedElapsed;
+
+      const totalSeconds = Math.floor(elapsedMs / 1000);
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = totalSeconds % 60;
+      timeElapsed.textContent = `Time: ${mins}:${secs.toString().padStart(2, "0")}`;
+    }
+
+    function renderPosition() {
+      promptTrack.style.transform = `translateX(-50%) translateY(${-currentOffset}px)`;
+      updateDisplay();
+    }
+
+    function step(timestamp) {
+      if (!isPlaying) return;
+
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const deltaMs = timestamp - lastTimestamp;
+      lastTimestamp = timestamp;
+
+      // speed buttons interpreted as pixels per second
+      currentOffset += (speed * deltaMs) / 1500;
+
+      if (currentOffset >= maxScroll) {
+        currentOffset = maxScroll;
+        isPlaying = false;
+        cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+        startBtn.disabled = false;
+        pauseBtn.disabled = true;
+      }
+
+      renderPosition();
+
+      if (isPlaying) {
+        animationFrame = requestAnimationFrame(step);
+      }
+    }
+
+    function play() {
+      if (isPlaying) return;
+
+      calculateMaxScroll();
+
+      if (currentOffset >= maxScroll) {
+        currentOffset = 0;
+      }
+
+      isPlaying = true;
+      startTimestamp = performance.now();
+      lastTimestamp = null;
+
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+
+      animationFrame = requestAnimationFrame(step);
+    }
+const fontPlus = document.getElementById("fontPlus");
+const fontMinus = document.getElementById("fontMinus");
+
+let fontSize = 48; // startvärde (matchar din CSS)
+
+function updateFontSize() {
+  promptText.style.fontSize = fontSize + "px";
+  calculateMaxScroll(); // viktigt så scrollen anpassas
+  renderPosition();
+}
+
+fontPlus.addEventListener("click", () => {
+  fontSize += 4;
+  updateFontSize();
+});
+
+fontMinus.addEventListener("click", () => {
+  fontSize = Math.max(20, fontSize - 4); // stoppa från att bli för liten
+  updateFontSize();
+});
+
+    function pause() {
+      if (!isPlaying) return;
+
+      isPlaying = false;
+      pausedElapsed += performance.now() - startTimestamp;
+      startTimestamp = null;
+      lastTimestamp = null;
+
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+      }
+
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      updateDisplay();
+    }
+
+    function reset() {
+      isPlaying = false;
+
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+      }
+
+      currentOffset = 0;
+      lastTimestamp = null;
+      startTimestamp = null;
+      pausedElapsed = 0;
+
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+
+      calculateMaxScroll();
+      renderPosition();
+textInput.style.display = "block";
+loadTextBtn.style.display = "block";
+
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          alert("Could not enter fullscreen mode");
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    startBtn.addEventListener("click", play);
+    pauseBtn.addEventListener("click", pause);
+    resetBtn.addEventListener("click", reset);
+    fullscreenBtn.addEventListener("click", toggleFullscreen);
+
+    document.querySelectorAll(".speed-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+        e.target.classList.add("active");
+        speed = parseInt(e.target.dataset.speed, 10);
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        isPlaying ? pause() : play();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      calculateMaxScroll();
+      currentOffset = Math.min(currentOffset, maxScroll);
+      renderPosition();
+    });
+
+    calculateMaxScroll();
+    renderPosition();
+    pauseBtn.disabled = true;
+
+const textInput = document.getElementById("textInput");
+const loadTextBtn = document.getElementById("loadTextBtn");
+
+loadTextBtn.addEventListener("click", () => {
+  const newText = textInput.value.trim();
+
+  if (newText.length > 0) {
+    promptText.textContent = newText;
+
+ localStorage.setItem("speech", newText);
+
+    // reset telepromptern så den börjar om snyggt
+    reset();
+
+ textInput.style.display = "none";
+ loadTextBtn.style.display = "none";
+  }
+});
+
+  </script>
+</body>
+</html>
